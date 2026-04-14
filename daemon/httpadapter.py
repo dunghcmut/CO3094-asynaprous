@@ -138,29 +138,50 @@ class HttpAdapter:
         # Response handler
         resp = self.response
 
-        print("[HttpAdapter] Invoke handle_client_coroutine connection {})".format(addr))
         addr = writer.get_extra_info("peername")
+        print("[HttpAdapter] Invoke handle_client_coroutine connection {}".format(addr))
 
         # TODO Handle the request asynchronously
         msg = await reader.read(1024)
+        if not msg:
+            writer.close()
+            await writer.wait_closed()
+            return
 
-
-        req.prepare(msg.decode("utf-8"), routes={})
+        req.prepare(msg.decode("utf-8"), routes=self.routes)
 
         # Handle request hook
         if req.hook:
             #
             # TODO: handle for App hook here
             #
-            response = ""
+            if inspect.iscoroutinefunction(req.hook):
+                content = await req.hook(req.headers, req.body)
+            else:
+                content = req.hook(req.headers, req.body)
 
-        # Build response
-        #print("[HttpAdapter] Start **ASYNC** build_response with type {}".format(type(req)))
-        response = resp.build_response(req)
+            if isinstance(content, str):
+                content = content.encode("utf-8")
+            elif content is None:
+                content = b""
+
+            response = (
+                "HTTP/1.1 200 OK\r\n"
+                "Content-Type: application/json\r\n"
+                "Content-Length: {}\r\n"
+                "Connection: close\r\n"
+                "\r\n"
+            ).format(len(content)).encode("utf-8") + content
+        else:
+            # Build response
+            #print("[HttpAdapter] Start **ASYNC** build_response with type {}".format(type(req)))
+            response = resp.build_response(req)
 
         # Send all the response asynchronously
         writer.write(response)
         await writer.drain()
+        writer.close()
+        await writer.wait_closed()
 
     @property
     def extract_cookies(self, req, resp):
