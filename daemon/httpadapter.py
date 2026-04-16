@@ -27,6 +27,8 @@ from .dictionary import CaseInsensitiveDict
 import asyncio
 import inspect
 
+from .auth import auth_middleware, AUTH_ENABLED
+
 class HttpAdapter:
     """
     A mutable :class:`HTTP adapter <HTTP adapter>` for managing client connections
@@ -141,14 +143,25 @@ class HttpAdapter:
         addr = writer.get_extra_info("peername")
         print("[HttpAdapter] Invoke handle_client_coroutine connection {}".format(addr))
 
-        # TODO Handle the request asynchronously
+        # Handle the request asynchronously
         msg = await reader.read(1024)
         if not msg:
             writer.close()
             await writer.wait_closed()
             return
 
-        req.prepare(msg.decode("utf-8"), routes=self.routes)
+        msg_str = msg.decode("utf-8")
+        req.prepare(msg_str, routes=self.routes)
+
+        # --- Authentication middleware (RFC 2617 / RFC 7235 / RFC 6265) ---
+        if AUTH_ENABLED:
+            authenticated, auth_response = await auth_middleware(req.headers, msg_str)
+            if not authenticated:
+                writer.write(auth_response)
+                await writer.drain()
+                writer.close()
+                await writer.wait_closed()
+                return
 
         # Handle request hook
         if req.hook:
