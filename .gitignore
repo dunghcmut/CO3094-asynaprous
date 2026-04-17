@@ -1,0 +1,15 @@
+docs/
+.codex
+.idea/
+.vscode/
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*.DS_Store
+*.env
+*.pyc
+__pycache__/
+node_modules/
+dist/

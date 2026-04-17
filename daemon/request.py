@@ -160,10 +160,25 @@ class Request():
 
 
     def prepare_auth(self, auth, url=""):
-        #
-        # TODO prepare the request authentication
-        #
-	# self.auth = ...
+        """
+        Prepare the Authorization request header from credentials.
+
+        Encodes ``username:password`` using Base64 per RFC 2617 §2
+        and sets ``Authorization: Basic <encoded>`` in the headers.
+
+        :param auth: ``(username, password)`` tuple, or ``None`` to clear.
+        :param url: (unused) target URL, kept for API compatibility.
+        """
+        import base64
+        if auth:
+            username, password = auth
+            token = base64.b64encode(
+                "{}:{}".format(username, password).encode("utf-8")
+            ).decode("ascii")
+            if self.headers is None:
+                self.headers = {}
+            self.headers["authorization"] = "Basic {}".format(token)
+        self.auth = auth
         return
 
     def prepare_cookies(self, cookies):
