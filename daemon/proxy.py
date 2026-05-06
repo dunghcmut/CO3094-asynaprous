@@ -41,6 +41,9 @@ PROXY_PASS = {
     "app2.local": ('192.168.56.103', 9002),
 }
 
+#: Round-robin counters per hostname for load-balancing.
+_rr_counters = {}
+
 
 def forward_request(host, port, request):
     """
@@ -105,15 +108,17 @@ def resolve_routing_policy(hostname, routes):
             # Use a dummy host to raise an invalid connection
             proxy_host = '127.0.0.1'
             proxy_port = '9000'
-        elif len(value) == 1:
+        elif len(proxy_map) == 1:
             proxy_host, proxy_port = proxy_map[0].split(":", 2)
-        #elif: # apply the policy handling 
-        #   proxy_map
-        #   policy
         else:
-            # Out-of-handle mapped host
-            proxy_host = '127.0.0.1'
-            proxy_port = '9000'
+            # Multiple backends — apply load-balancing policy
+            if policy == 'round-robin':
+                idx = _rr_counters.get(hostname, 0) % len(proxy_map)
+                _rr_counters[hostname] = idx + 1
+                proxy_host, proxy_port = proxy_map[idx].split(":", 2)
+            else:
+                # Fallback: use first backend
+                proxy_host, proxy_port = proxy_map[0].split(":", 2)
     else:
         print("[Proxy] resolve route of hostname {} is a singulair to".format(hostname))
         proxy_host, proxy_port = proxy_map.split(":", 2)

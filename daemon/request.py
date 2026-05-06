@@ -127,6 +127,10 @@ class Request():
             self.routes = routes
             print("[Request] Routing METHOD {} path {}".format(self.method, self.path))
             self.hook = routes.get((self.method, self.path))
+            if self.hook is None:
+                # Dynamic or exact mapping can be added here
+                # As a fallback, check if any route overlaps
+                pass
             print("[Request] Hook has request {}".format(request))
             #
             # self.hook manipulation goes here

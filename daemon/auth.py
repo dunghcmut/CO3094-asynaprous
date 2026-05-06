@@ -24,11 +24,19 @@ Toggle:
 
 import base64
 import secrets
+import os
 
 # ---------------------------------------------------------------------------
-# Toggle — set False to bypass authentication entirely
+# Toggle - set False to bypass authentication entirely
 # ---------------------------------------------------------------------------
 AUTH_ENABLED = True
+
+# ---------------------------------------------------------------------------
+# Internal peer-to-peer token for service-mesh authentication
+# Read from environment variable with hardcoded fallback for demo.
+# ---------------------------------------------------------------------------
+DEFAULT_PEER_TOKEN = "asynaprous-peer-secret-2026"
+PEER_TOKEN = os.getenv("ASYNAPROUS_PEER_TOKEN", DEFAULT_PEER_TOKEN)
 
 # ---------------------------------------------------------------------------
 # Credential store  {username: password}
@@ -36,6 +44,7 @@ AUTH_ENABLED = True
 # ---------------------------------------------------------------------------
 USERS = {
     "user1": "password1",
+    "user2": "password2",
     "admin": "admin123",
 }
 
@@ -136,16 +145,17 @@ def make_401_challenge():
 # ---------------------------------------------------------------------------
 # Response builder — RFC 6265 §4.1: Set-Cookie on successful login
 # ---------------------------------------------------------------------------
-def make_login_success(session_id):
+def make_login_success(session_id, redirect_path="/"):
     body = b"Login successful"
     response = (
-        "HTTP/1.1 200 OK\r\n"
+        "HTTP/1.1 302 Found\r\n"
         "Set-Cookie: session={}; HttpOnly; Path=/\r\n"
+        "Location: {}\r\n"
         "Content-Type: text/plain\r\n"
         "Content-Length: {}\r\n"
         "Connection: close\r\n"
         "\r\n"
-    ).format(session_id, len(body)).encode("utf-8") + body
+    ).format(session_id, redirect_path, len(body)).encode("utf-8") + body
     return response
 
 
@@ -153,29 +163,52 @@ def make_login_success(session_id):
 # Middleware — async coroutine gate
 # ---------------------------------------------------------------------------
 async def auth_middleware(req_headers, raw_msg):
+    """
+    Returns a 3-tuple ``(authenticated, response_bytes, username)``.
+
+    * ``authenticated`` - True if the request may proceed.
+    * ``response_bytes`` - a raw HTTP response to send back when
+      authentication fails (or a Set-Cookie redirect on first login).
+    * ``username`` - the identity string tied to this request.
+      For internal peer traffic the sentinel ``"__peer__"`` is returned.
+    """
+
+    # --- Step 0: Internal peer token check ---
+    peer_token = req_headers.get("x-peer-token", "")
+    if PEER_TOKEN and peer_token == PEER_TOKEN:
+        print("[Auth] Internal peer token valid")
+        return True, None, "__peer__"
 
     # --- Step 1: Cookie session check (RFC 6265) ---
     cookie_header = req_headers.get("cookie", "")
     username = check_session_cookie(cookie_header)
     if username:
         print("[Auth] Session cookie valid for user '{}'".format(username))
-        return True, None
+        return True, None, username
 
     # --- Step 2: Basic Auth check (RFC 2617 / RFC 7235) ---
     authorization = req_headers.get("authorization", "")
     username, password = parse_basic_auth(authorization)
 
     if username and check_basic_auth(username, password):
-        # Credentials valid — issue session cookie (RFC 6265 §4.1)
+        # Extract path from raw_msg
+        lines = raw_msg.split('\n')
+        path = '/'
+        if lines:
+            parts = lines[0].split(' ')
+            if len(parts) >= 2:
+                path = parts[1]
+
+        # Credentials valid - issue session cookie (RFC 6265 S4.1)
         session_id = generate_session_id()
         SESSIONS[session_id] = username
         print("[Auth] Basic Auth success for user '{}', session={}".format(
             username, session_id))
         # Return Set-Cookie response; caller will forward it and close.
         # The next request from the browser will carry the cookie.
-        response = make_login_success(session_id)
-        return False, response  # Close this connection; browser will retry with cookie
+        response = make_login_success(session_id, path)
+        return False, response, username  # Close this connection; browser will retry with cookie
 
-    # --- Step 3: No valid credentials — issue 401 challenge (RFC 7235 §3.1) ---
-    print("[Auth] No valid credentials — sending 401 challenge")
-    return False, make_401_challenge()
+    # --- Step 3: No valid credentials - issue 401 challenge (RFC 7235 S3.1) ---
+    print("[Auth] No valid credentials - sending 401 challenge")
+    return False, make_401_challenge(), None

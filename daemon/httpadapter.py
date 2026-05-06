@@ -117,7 +117,27 @@ class HttpAdapter:
             #
             # TODO: handle for App hook here
             #
-            response = ""
+            import asyncio, inspect
+            try:
+                if inspect.iscoroutinefunction(req.hook):
+                    content = asyncio.run(req.hook(req.headers, req.body))
+                else:
+                    content = req.hook(req.headers, req.body)
+                    
+                if isinstance(content, str):
+                    content = content.encode("utf-8")
+                elif content is None:
+                    content = b""
+
+                response = (
+                    "HTTP/1.1 200 OK\r\n"
+                    "Content-Type: application/json\r\n"
+                    "Content-Length: {}\r\n"
+                    "Connection: close\r\n"
+                    "\r\n"
+                ).format(len(content)).encode("utf-8") + content
+            except Exception as e:
+                response = b"HTTP/1.1 500 Internal Server Error\r\n\r\n"
 
         #print("[HttpAdapter] Response content {}".format(response))
         conn.sendall(response)
@@ -153,15 +173,39 @@ class HttpAdapter:
         msg_str = msg.decode("utf-8")
         req.prepare(msg_str, routes=self.routes)
 
+        # --- CORS headers (needed for cross-origin P2P fetch) ---
+        cors_headers = (
+            "Access-Control-Allow-Origin: *\r\n"
+            "Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS\r\n"
+            "Access-Control-Allow-Headers: Content-Type, X-Peer-Token, Authorization, Cookie\r\n"
+        )
+
+        # --- Handle OPTIONS preflight (CORS) before auth ---
+        if req.method == "OPTIONS":
+            preflight = (
+                "HTTP/1.1 204 No Content\r\n"
+                + cors_headers
+                + "Content-Length: 0\r\n"
+                  "Connection: close\r\n"
+                  "\r\n"
+            ).encode("utf-8")
+            writer.write(preflight)
+            await writer.drain()
+            writer.close()
+            await writer.wait_closed()
+            return
+
         # --- Authentication middleware (RFC 2617 / RFC 7235 / RFC 6265) ---
         if AUTH_ENABLED:
-            authenticated, auth_response = await auth_middleware(req.headers, msg_str)
+            authenticated, auth_response, auth_user = await auth_middleware(req.headers, msg_str)
             if not authenticated:
                 writer.write(auth_response)
                 await writer.drain()
                 writer.close()
                 await writer.wait_closed()
                 return
+            # Inject authenticated identity for downstream handlers
+            req.headers["x-auth-user"] = auth_user or ""
 
         # Handle request hook
         if req.hook:
@@ -180,10 +224,11 @@ class HttpAdapter:
 
             response = (
                 "HTTP/1.1 200 OK\r\n"
-                "Content-Type: application/json\r\n"
-                "Content-Length: {}\r\n"
-                "Connection: close\r\n"
-                "\r\n"
+                + cors_headers
+                + "Content-Type: application/json\r\n"
+                  "Content-Length: {}\r\n"
+                  "Connection: close\r\n"
+                  "\r\n"
             ).format(len(content)).encode("utf-8") + content
         else:
             # Build response

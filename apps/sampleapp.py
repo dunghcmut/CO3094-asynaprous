@@ -86,3 +86,10 @@ def create_sampleapp(ip, port):
     app.prepare_address(ip, port)
     app.run()
 
+
+# --- CHAT APPLICATION TOGGLE ---
+ENABLE_CHAT = True
+
+if ENABLE_CHAT:
+    from apps.chat_helper import register_chat_routes
+    register_chat_routes(app)
