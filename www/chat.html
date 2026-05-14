@@ -95,6 +95,7 @@
   let myPort = "";
   let lastMsgTime = 0;
   let pollActive = false;
+  let pollLocalActive = false;
   let renderedMsgIds = new Set();
 
   // Cached peer list for direct P2P sends
@@ -128,11 +129,19 @@
       document.getElementById("currentUserLabel").textContent = user;
       document.getElementById("statusText").innerHTML = '<span class="online">● Online</span>';
 
+      // Register with local backend
+      try {
+        await postToPeer(ip, port, "/submit-info", {username: user, ip: ip, port: parseInt(port)});
+      } catch (e) {
+        console.warn("Local register failed:", e);
+      }
+
       // Start background loops
       refreshPeers();
       refreshChannels();
       loadMessages();
       startLongPoll();
+      startLongPollLocal();
       setInterval(refreshPeers, 5000);
       setInterval(refreshChannels, 5000);
       setInterval(checkNotifications, 3000);
@@ -183,7 +192,14 @@
   // ===================== CHANNEL MANAGEMENT =====================
   async function refreshChannels() {
     try {
-      const res = await fetch("/channels");
+      let res;
+      try {
+        res = await fetch("/channels");
+      } catch (e) {
+        res = await fetch("http://" + myIp + ":" + myPort + "/channels", {
+          headers: { "X-Peer-Token": PEER_TOKEN }
+        });
+      }
       const data = await res.json();
       const ul = document.getElementById("channelList");
       ul.innerHTML = "";
@@ -221,17 +237,31 @@
     refreshChannels();
     // Restart long poll for new channel
     pollActive = false;
+    pollLocalActive = false;
     startLongPoll();
+    startLongPollLocal();
   }
 
   // ===================== MESSAGES =====================
   async function loadMessages() {
     try {
-      const res = await fetch("/channel-messages", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({channel: currentChannel, since: 0})
-      });
+      let res;
+      try {
+        res = await fetch("/channel-messages", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({channel: currentChannel, since: 0})
+        });
+      } catch (e) {
+        res = await fetch("http://" + myIp + ":" + myPort + "/channel-messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Peer-Token": PEER_TOKEN
+          },
+          body: JSON.stringify({channel: currentChannel, since: 0})
+        });
+      }
       const data = await res.json();
       const area = document.getElementById("messageArea");
       area.innerHTML = "";
@@ -406,15 +436,57 @@
     }
   }
 
+  async function startLongPollLocal() {
+    if (pollLocalActive) return;
+    pollLocalActive = true;
+    const ch = currentChannel;
+
+    while (pollLocalActive && ch === currentChannel) {
+      try {
+        const url = "http://" + myIp + ":" + myPort + "/channel-subscribe";
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Peer-Token": PEER_TOKEN
+          },
+          body: JSON.stringify({channel: ch})
+        });
+        const data = await res.json();
+        if (data.timeout) {
+          continue;
+        }
+        if (data.message) {
+          appendMessage(data.message);
+        }
+      } catch(e) {
+        console.error("longPollLocal:", e);
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
+  }
+
   // ===================== NOTIFICATIONS =====================
   async function checkNotifications() {
     if (!currentUser) return;
     try {
-      const res = await fetch("/notifications", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({username: currentUser})
-      });
+      let res;
+      try {
+        res = await fetch("/notifications", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({username: currentUser})
+        });
+      } catch (e) {
+        res = await fetch("http://" + myIp + ":" + myPort + "/notifications", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Peer-Token": PEER_TOKEN
+          },
+          body: JSON.stringify({username: currentUser})
+        });
+      }
       const data = await res.json();
       const notifs = data.notifications || [];
       const badge = document.getElementById("notifCount");
