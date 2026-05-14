@@ -257,6 +257,11 @@ class Response():
             #
             # self.auth = ...
 
+        fmt_header = "HTTP/1.1 200 OK\r\n"
+        for k, v in headers.items():
+            if v and v != "None":
+                fmt_header += "{}: {}\r\n".format(k, v)
+        fmt_header += "Connection: close\r\n\r\n"
 
         return str(fmt_header).encode('utf-8')
 
@@ -311,5 +316,13 @@ class Response():
         #
         else:
             return self.build_notfound()
+
+        # Build content and header
+        if envelop_content is not None and envelop_content != "":
+            self._content = envelop_content.encode('utf-8')
+        else:
+            length, self._content = self.build_content(path, base_dir)
+
+        self._header = self.build_response_header(request)
 
         return self._header + self._content
