@@ -177,7 +177,7 @@ class HttpAdapter:
         cors_headers = (
             "Access-Control-Allow-Origin: *\r\n"
             "Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS\r\n"
-            "Access-Control-Allow-Headers: Content-Type, X-Peer-Token, Authorization, Cookie\r\n"
+            "Access-Control-Allow-Headers: Content-Type, X-Peer-Token, X-Auth-User, Authorization, Cookie\r\n"
         )
 
         # --- Handle OPTIONS preflight (CORS) before auth ---
@@ -205,6 +205,22 @@ class HttpAdapter:
                 await writer.wait_closed()
                 return
             # Inject authenticated identity for downstream handlers
+            req.headers["x-auth-user"] = auth_user or ""
+        else:
+            # When authentication is disabled, trust the user identity claimed in the headers/body/cookie
+            auth_user = req.headers.get("x-auth-user", "")
+            if not auth_user:
+                cookie_header = req.headers.get("cookie", "")
+                from .auth import check_session_cookie
+                auth_user = check_session_cookie(cookie_header)
+            if not auth_user:
+                try:
+                    import json
+                    if req.body:
+                        data = json.loads(req.body)
+                        auth_user = data.get("username", "") or data.get("from", "")
+                except Exception:
+                    pass
             req.headers["x-auth-user"] = auth_user or ""
 
         # Handle request hook

@@ -216,8 +216,7 @@ def register_chat_routes(app):
             if username not in notifications:
                 notifications[username] = []
 
-            # Auto-join the general channel
-            channels["general"]["members"].add(username)
+            # Auto-join general channel removed per user requirements
 
             result = {
                 "status": "registered",
@@ -266,6 +265,9 @@ def register_chat_routes(app):
             username = data.get("username", "")
             channel_name = data.get("channel", "general")
 
+            if channel_name.startswith("dm:"):
+                return json.dumps({"error": "Forbidden: Cannot join a DM channel manually"}).encode("utf-8")
+
             if not username:
                 return json.dumps({"error": "Missing username"}).encode("utf-8")
 
@@ -282,7 +284,9 @@ def register_chat_routes(app):
                 "time": time.time()
             }
             for member in channels[channel_name]["members"]:
-                if member != username and member in notifications:
+                if member != username:
+                    if member not in notifications:
+                        notifications[member] = []
                     notifications[member].append(notify_msg)
 
             result = {
@@ -393,6 +397,8 @@ def register_chat_routes(app):
                 "channel": channel_name,
                 "time": ts
             }
+            if "type" in data:
+                msg_obj["type"] = data["type"]
 
             # Register msg_id so /peer-receive won't duplicate it
             register_msg_id(msg_id)
@@ -400,6 +406,20 @@ def register_chat_routes(app):
             # Store message in channel history
             if channel_name in channels:
                 channels[channel_name]["messages"].append(msg_obj)
+
+            # Add notification for all registered users except the sender if it is explicitly a broadcast message
+            if data.get("type") == "broadcast":
+                for user in peer_registry:
+                    if user != from_user:
+                        if user not in notifications:
+                            notifications[user] = []
+                        notifications[user].append({
+                            "type": "broadcast",
+                            "from": from_user,
+                            "channel": channel_name,
+                            "preview": message[:50],
+                            "time": ts
+                        })
 
             # Wake up any long-polling subscribers for this channel
             subs = channel_subscribers.get(channel_name, [])
@@ -477,14 +497,15 @@ def register_chat_routes(app):
             channels[dm_channel]["messages"].append(msg_obj)
 
             # Add notification for the recipient
-            if to_user in notifications:
-                notifications[to_user].append({
-                    "type": "message",
-                    "from": from_user,
-                    "preview": message[:50],
-                    "channel": dm_channel,
-                    "time": time.time()
-                })
+            if to_user not in notifications:
+                notifications[to_user] = []
+            notifications[to_user].append({
+                "type": "message",
+                "from": from_user,
+                "preview": message[:50],
+                "channel": dm_channel,
+                "time": time.time()
+            })
 
             # Wake up long-polling subscribers on the DM channel
             subs = channel_subscribers.get(dm_channel, [])
@@ -520,7 +541,9 @@ def register_chat_routes(app):
 
             # Add notification for the receiving user
             for username in peer_registry:
-                if username != from_user and username in notifications:
+                if username != from_user:
+                    if username not in notifications:
+                        notifications[username] = []
                     notifications[username].append({
                         "type": "peer-connect",
                         "from": from_user,
@@ -584,13 +607,28 @@ def register_chat_routes(app):
             channel_subscribers[channel_name] = []
 
             # Add notification for the recipient
-            if to_user and to_user in notifications:
+            if to_user:
+                if to_user not in notifications:
+                    notifications[to_user] = []
                 notifications[to_user].append({
                     "type": "message",
                     "from": from_user,
                     "preview": msg_obj["text"][:50],
                     "time": time.time()
                 })
+            elif msg_obj.get("type") == "broadcast":
+                # Channel broadcast message — notify all local registered users except the sender
+                for user in peer_registry:
+                    if user != from_user:
+                        if user not in notifications:
+                            notifications[user] = []
+                        notifications[user].append({
+                            "type": "broadcast",
+                            "from": from_user,
+                            "channel": channel_name,
+                            "preview": msg_obj["text"][:50],
+                            "time": time.time()
+                        })
 
             result = {"status": "received"}
             return json.dumps(result).encode("utf-8")
@@ -633,6 +671,17 @@ def register_chat_routes(app):
             if channel_name not in channels:
                 return json.dumps({"error": "Channel not found"}).encode("utf-8")
 
+            auth_user = headers.get("x-auth-user", "")
+            if auth_user != "__peer__":
+                if channel_name.startswith("dm:"):
+                    parts = channel_name.split(":")
+                    if len(parts) >= 3:
+                        participants = parts[1:]
+                        if auth_user not in participants:
+                            return json.dumps({"error": "Forbidden: You are not a participant in this DM"}).encode("utf-8")
+                elif auth_user not in channels[channel_name]["members"]:
+                    return json.dumps({"error": "Forbidden: You are not a member of this channel"}).encode("utf-8")
+
             msgs = channels[channel_name]["messages"]
             if since:
                 msgs = [m for m in msgs if m.get("time", 0) > since]
@@ -657,6 +706,17 @@ def register_chat_routes(app):
 
             if channel_name not in channels:
                 return json.dumps({"error": "Channel not found"}).encode("utf-8")
+
+            auth_user = headers.get("x-auth-user", "")
+            if auth_user != "__peer__":
+                if channel_name.startswith("dm:"):
+                    parts = channel_name.split(":")
+                    if len(parts) >= 3:
+                        participants = parts[1:]
+                        if auth_user not in participants:
+                            return json.dumps({"error": "Forbidden: You are not a participant in this DM"}).encode("utf-8")
+                elif auth_user not in channels[channel_name]["members"]:
+                    return json.dumps({"error": "Forbidden: You are not a member of this channel"}).encode("utf-8")
 
             print("[ChatHelper] Client subscribing to channel: {}".format(channel_name))
 

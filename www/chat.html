@@ -2,48 +2,509 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>AsynapRous Chat — Hybrid P2P</title>
+  <title>AsynapRous Chat — Premium Hybrid P2P</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --accent-primary: #6366f1;
+      --accent-primary-hover: #4f46e5;
+      --accent-secondary: #ec4899;
+      --accent-secondary-hover: #db2777;
+      --bg-dark: #0f172a;
+      --bg-sidebar: #1e293b;
+      --bg-card: #1e293b;
+      --bg-input: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: #334155;
+      --font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: monospace; background: #1a1a2e; color: #e0e0e0; height: 100vh; display: flex; flex-direction: column; }
-    h2 { text-align: center; padding: 10px; background: #16213e; color: #0ff; }
+    body {
+      font-family: var(--font-family);
+      background: var(--bg-dark);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    
+    h2.header-title {
+      text-align: center;
+      padding: 14px;
+      background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border-color);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      position: relative;
+    }
+
     /* Layout */
-    .app { display: flex; flex: 1; overflow: hidden; }
-    .sidebar { width: 220px; background: #0f3460; padding: 10px; overflow-y: auto; border-right: 1px solid #333; }
-    .main { flex: 1; display: flex; flex-direction: column; }
-    .messages { flex: 1; overflow-y: auto; padding: 10px; background: #1a1a2e; }
-    .input-bar { display: flex; padding: 8px; background: #16213e; border-top: 1px solid #333; }
-    .input-bar input { flex: 1; padding: 8px; background: #0f3460; color: #fff; border: 1px solid #555; outline: none; }
-    .input-bar button { padding: 8px 16px; background: #e94560; color: #fff; border: none; cursor: pointer; margin-left: 4px; }
-    .input-bar button:hover { background: #ff6b81; }
+    .app { display: flex; flex: 1; overflow: hidden; background: #0b0f19; }
+    
     /* Sidebar */
-    .sidebar h3 { color: #0ff; margin-bottom: 8px; font-size: 13px; }
-    .sidebar ul { list-style: none; margin-bottom: 16px; }
-    .sidebar li { padding: 4px 8px; cursor: pointer; border-radius: 4px; font-size: 12px; }
-    .sidebar li:hover { background: #16213e; }
-    .sidebar li.active { background: #e94560; color: #fff; }
-    .peer-item { display: flex; justify-content: space-between; align-items: center; }
-    .peer-item button { font-size: 10px; padding: 2px 6px; background: #0ff; color: #000; border: none; cursor: pointer; border-radius: 3px; }
-    /* Messages */
-    .msg { margin-bottom: 8px; padding: 6px 10px; border-radius: 6px; background: #16213e; max-width: 80%; }
-    .msg .author { color: #0ff; font-weight: bold; font-size: 11px; }
-    .msg .text { margin-top: 2px; font-size: 13px; }
-    .msg .time { font-size: 10px; color: #888; margin-top: 2px; }
-    .msg.self { background: #0f3460; margin-left: auto; }
+    .sidebar {
+      width: 280px;
+      background: var(--bg-sidebar);
+      padding: 20px 15px;
+      overflow-y: auto;
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .sidebar-section h3 {
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .sidebar-section ul { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+    
+    .sidebar-section li {
+      padding: 8px 12px;
+      cursor: pointer;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #cbd5e1;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid transparent;
+    }
+
+    .sidebar-section li:hover {
+      background: rgba(255,255,255,0.05);
+      color: #fff;
+    }
+
+    .sidebar-section li.active {
+      background: linear-gradient(135deg, var(--accent-primary) 0%, #4338ca 100%);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+    }
+    
+    .join-channel-box {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .join-channel-box input {
+      flex: 1;
+      padding: 6px 10px;
+      background: var(--bg-input);
+      color: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .join-channel-box input:focus {
+      border-color: var(--accent-primary);
+    }
+
+    .join-channel-box button {
+      padding: 6px 12px;
+      background: var(--accent-primary);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.2s;
+    }
+
+    .join-channel-box button:hover {
+      background: var(--accent-primary-hover);
+    }
+
+    .peer-item span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 170px;
+    }
+
+    .peer-item button {
+      font-size: 11px;
+      padding: 3px 8px;
+      background: rgba(236, 72, 153, 0.15);
+      color: var(--accent-secondary);
+      border: 1px solid rgba(236, 72, 153, 0.3);
+      cursor: pointer;
+      border-radius: 4px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .peer-item button:hover {
+      background: var(--accent-secondary);
+      color: #fff;
+      box-shadow: 0 0 8px rgba(236, 72, 153, 0.4);
+    }
+
+    /* Main messaging area */
+    .main { flex: 1; display: flex; flex-direction: column; background: #090d16; }
+    
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .no-channel-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--text-muted);
+      text-align: center;
+      gap: 12px;
+    }
+
+    .no-channel-placeholder svg {
+      width: 64px;
+      height: 64px;
+      stroke: var(--text-muted);
+      opacity: 0.6;
+    }
+
+    .no-channel-placeholder h4 {
+      font-size: 18px;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Message bubbles */
+    .msg {
+      margin-bottom: 0px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bg-sidebar);
+      max-width: 70%;
+      align-self: flex-start;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      border-bottom-left-radius: 2px;
+    }
+    
+    .msg.self {
+      background: linear-gradient(135deg, var(--accent-primary) 0%, #4338ca 100%);
+      align-self: flex-end;
+      border-bottom-left-radius: 12px;
+      border-bottom-right-radius: 2px;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+    }
+
+    .msg .author {
+      color: #38bdf8;
+      font-weight: 600;
+      font-size: 11px;
+      letter-spacing: 0.3px;
+    }
+    
+    .msg.self .author {
+      color: #f472b6;
+    }
+
+    .msg .text {
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-word;
+      color: #f1f5f9;
+    }
+
+    .msg .text a {
+      color: #38bdf8;
+      text-decoration: underline;
+    }
+
+    .msg .time {
+      font-size: 10px;
+      color: #64748b;
+      align-self: flex-end;
+    }
+
+    .msg.self .time {
+      color: #a5b4fc;
+    }
+
+    /* Input bar */
+    .input-bar {
+      display: flex;
+      padding: 14px;
+      background: var(--bg-sidebar);
+      border-top: 1px solid var(--border-color);
+      gap: 8px;
+      align-items: center;
+    }
+
+    .input-bar input {
+      flex: 1;
+      padding: 12px 16px;
+      background: var(--bg-input);
+      color: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      outline: none;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .input-bar input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+    }
+
+    .input-bar button {
+      padding: 12px 20px;
+      background: linear-gradient(135deg, var(--accent-primary) 0%, #4338ca 100%);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.2s;
+      box-shadow: 0 4px 10px rgba(99, 102, 241, 0.25);
+    }
+
+    .input-bar button:hover {
+      background: var(--accent-primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .input-bar button.btn-broadcast {
+      background: linear-gradient(135deg, var(--accent-secondary) 0%, #db2777 100%);
+      box-shadow: 0 4px 10px rgba(236, 72, 153, 0.25);
+    }
+
+    .input-bar button.btn-broadcast:hover {
+      background: var(--accent-secondary-hover);
+    }
+
     /* Login overlay */
-    .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 100; }
-    .login-box { background: #16213e; padding: 30px; border-radius: 10px; border: 1px solid #0ff; text-align: center; }
-    .login-box h2 { background: none; color: #0ff; margin-bottom: 16px; }
-    .login-box input { display: block; margin: 8px auto; padding: 8px; width: 200px; background: #0f3460; color: #fff; border: 1px solid #555; }
-    .login-box button { margin-top: 12px; padding: 8px 24px; background: #e94560; color: #fff; border: none; cursor: pointer; border-radius: 4px; }
-    /* Notification badge */
-    .notif-badge { background: #e94560; color: #fff; border-radius: 50%; font-size: 10px; padding: 1px 5px; margin-left: 4px; }
+    .login-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.95);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(8px);
+    }
+
+    .login-box {
+      background: var(--bg-sidebar);
+      padding: 40px;
+      border-radius: 16px;
+      border: 1px solid var(--border-color);
+      text-align: center;
+      width: 360px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .login-box h2 {
+      background: none;
+      color: #fff;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .login-box input {
+      display: block;
+      width: 100%;
+      padding: 10px 14px;
+      background: var(--bg-input);
+      color: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      outline: none;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .login-box input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+    }
+
+    .login-box button {
+      width: 100%;
+      padding: 10px;
+      background: var(--accent-primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .login-box button:hover {
+      background: var(--accent-primary-hover);
+    }
+
+    /* Notification items */
+    #notifList {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    #notifList li {
+      padding: 8px 12px;
+      background: rgba(255,255,255,0.02);
+      border-left: 3px solid var(--accent-secondary);
+      border-radius: 4px;
+      font-size: 12px;
+      color: #cbd5e1;
+      word-break: break-word;
+      list-style-type: none;
+    }
+    
+    .notif-badge {
+      background: var(--accent-secondary);
+      color: #fff;
+      border-radius: 12px;
+      font-size: 10px;
+      padding: 1px 6px;
+      font-weight: 700;
+    }
+
+    /* Toast Notification Container */
+    #toastContainer {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .toast-card {
+      pointer-events: auto;
+      background: rgba(30, 41, 59, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-left: 4px solid #3b82f6;
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: #f1f5f9;
+      min-width: 280px;
+      max-width: 380px;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transform: translateX(120%);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+      opacity: 0;
+    }
+    .toast-card.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    .toast-card.broadcast {
+      border-left-color: #f59e0b; /* Amber */
+    }
+    .toast-card.join {
+      border-left-color: #10b981; /* Emerald */
+    }
+    .toast-card.peer-connect {
+      border-left-color: #8b5cf6; /* Purple */
+    }
+    .toast-title {
+      font-weight: 600;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .toast-body {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
     /* Status bar */
-    .status-bar { padding: 4px 12px; background: #0f3460; font-size: 11px; color: #888; border-top: 1px solid #333; }
-    .status-bar .online { color: #0f0; }
+    .status-bar {
+      padding: 8px 15px;
+      background: var(--bg-sidebar);
+      font-size: 12px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .status-bar .online {
+      color: #10b981;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .status-bar .online::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background: #10b981;
+      border-radius: 50%;
+      box-shadow: 0 0 8px #10b981;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.4; }
+      50% { opacity: 1; }
+      100% { opacity: 0.4; }
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
   </style>
 </head>
 <body>
+
+<!-- Toast Notification Container -->
+<div id="toastContainer"></div>
 
 <!-- Login Overlay -->
 <div class="login-overlay" id="loginOverlay">
@@ -52,25 +513,38 @@
     <input type="text" id="loginUser" placeholder="Username">
     <input type="text" id="loginIp" placeholder="Peer IP (e.g. 127.0.0.1)">
     <input type="text" id="loginPort" placeholder="Peer Port (e.g. 2026)">
-    <button onclick="doLogin()">Join</button>
-    <p id="loginError" style="color:#e94560;margin-top:8px;font-size:12px;"></p>
+    <button onclick="doLogin()">Join Network</button>
+    <p id="loginError" style="color:#f43f5e;margin-top:8px;font-size:12px;"></p>
   </div>
 </div>
 
-<h2>AsynapRous Hybrid Chat</h2>
+<h2 class="header-title">AsynapRous Hybrid Chat</h2>
 <div class="app">
   <!-- Sidebar: Channels & Peers -->
   <div class="sidebar">
-    <h3>CHANNELS</h3>
-    <ul id="channelList"></ul>
-    <div style="margin-bottom:8px;">
-      <input type="text" id="newChannel" placeholder="new channel" style="width:120px;padding:4px;background:#1a1a2e;color:#fff;border:1px solid #555;font-size:11px;">
-      <button onclick="joinChannel()" style="padding:4px 8px;background:#0ff;color:#000;border:none;cursor:pointer;font-size:11px;">+Join</button>
+    <div class="sidebar-section">
+      <h3>CHANNELS</h3>
+      <ul id="channelList"></ul>
+      <div class="join-channel-box">
+        <input type="text" id="newChannel" placeholder="Join Channel...">
+        <button onclick="joinChannel()">Join</button>
+      </div>
     </div>
-    <h3>ONLINE PEERS</h3>
-    <ul id="peerList"></ul>
-    <h3>NOTIFICATIONS <span class="notif-badge" id="notifCount" style="display:none;">0</span></h3>
-    <ul id="notifList" style="font-size:11px;color:#aaa;"></ul>
+    
+    <div class="sidebar-section">
+      <h3>DIRECT MESSAGES</h3>
+      <ul id="dmList"></ul>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>ONLINE PEERS</h3>
+      <ul id="peerList"></ul>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>NOTIFICATIONS <span class="notif-badge" id="notifCount" style="display:none;">0</span></h3>
+      <ul id="notifList"></ul>
+    </div>
   </div>
 
   <!-- Main Area: Messages + Input -->
@@ -79,18 +553,39 @@
     <div class="input-bar">
       <input type="text" id="msgInput" placeholder="Type a message..." onkeydown="if(event.key==='Enter')sendMessage()">
       <button onclick="sendMessage()">Send</button>
-      <button onclick="broadcastMessage()" title="Broadcast to channel" style="background:#0ff;color:#000;">Broadcast</button>
+      <button onclick="broadcastMessage()" class="btn-broadcast" title="Broadcast to channel">Broadcast</button>
     </div>
   </div>
 </div>
 <div class="status-bar">
-  <span id="statusText">Not connected</span> | Channel: <span id="currentChannelLabel">general</span> | User: <span id="currentUserLabel">—</span>
+  <span id="statusText">Not connected</span>
+  <span>Active Session: <strong id="currentChannelLabel" style="color:#fff;">None</strong></span>
+  <span>User: <strong id="currentUserLabel" style="color:#fff;">—</strong></span>
 </div>
 
 <script>
+  // Intercept all fetch calls to inject the authenticated user header globally
+  const originalFetch = window.fetch;
+  window.fetch = function(url, options) {
+    options = options || {};
+    if (currentUser) {
+      if (!options.headers) {
+        options.headers = {};
+      }
+      if (options.headers instanceof Headers) {
+        options.headers.set("X-Auth-User", currentUser);
+      } else if (Array.isArray(options.headers)) {
+        options.headers.push(["X-Auth-User", currentUser]);
+      } else {
+        options.headers["X-Auth-User"] = currentUser;
+      }
+    }
+    return originalFetch(url, options);
+  };
+
   // ===================== STATE =====================
   let currentUser = "";
-  let currentChannel = "general";
+  let currentChannel = ""; // Empty initially per requirements (no auto-joining)
   let myIp = "";
   let myPort = "";
   let lastMsgTime = 0;
@@ -103,6 +598,30 @@
 
   // Internal peer token (must match server's PEER_TOKEN)
   const PEER_TOKEN = "asynaprous-peer-secret-2026";
+
+  // Load peerCache from localStorage if available (allows immediate P2P without tracker lookup)
+  try {
+    const savedPeers = localStorage.getItem("peerCache");
+    if (savedPeers) {
+      peerCache = JSON.parse(savedPeers);
+    }
+  } catch(e) {}
+
+  // Auto-fill and optional auto-login
+  window.onload = () => {
+    try {
+      const savedUser = localStorage.getItem("chatUser");
+      const savedIp = localStorage.getItem("chatIp");
+      const savedPort = localStorage.getItem("chatPort");
+      if (savedUser) {
+        document.getElementById("loginUser").value = savedUser;
+        document.getElementById("loginIp").value = savedIp || "127.0.0.1";
+        document.getElementById("loginPort").value = savedPort || "2026";
+      }
+    } catch(e) {}
+    // Render placeholders
+    loadMessages();
+  };
 
   // ===================== LOGIN / REGISTER =====================
   async function doLogin() {
@@ -125,6 +644,12 @@
       currentUser = user;
       myIp = ip;
       myPort = port;
+
+      // Save for auto-fill on next session
+      localStorage.setItem("chatUser", user);
+      localStorage.setItem("chatIp", ip);
+      localStorage.setItem("chatPort", port);
+
       document.getElementById("loginOverlay").style.display = "none";
       document.getElementById("currentUserLabel").textContent = user;
       document.getElementById("statusText").innerHTML = '<span class="online">● Online</span>';
@@ -177,19 +702,29 @@
       const res = await fetch("/get-list");
       const data = await res.json();
       peerCache = data.peers || [];
-      const ul = document.getElementById("peerList");
-      ul.innerHTML = "";
-      peerCache.forEach(p => {
-        const li = document.createElement("li");
-        li.className = "peer-item";
-        li.innerHTML = '<span>' + escapeHtml(p.username) + ' (' + p.ip + ':' + p.port + ')</span>'
-                     + (p.username !== currentUser ? '<button onclick="dmPeer(\'' + escapeHtml(p.username) + '\')">DM</button>' : '');
-        ul.appendChild(li);
-      });
-    } catch(e) { console.error("refreshPeers:", e); }
+      
+      // Persist peer list in case tracker goes offline
+      localStorage.setItem("peerCache", JSON.stringify(peerCache));
+      renderPeers();
+    } catch(e) {
+      console.warn("Tracker server offline. Using cached peer list.");
+      renderPeers();
+    }
   }
 
-  // ===================== CHANNEL MANAGEMENT =====================
+  function renderPeers() {
+    const ul = document.getElementById("peerList");
+    ul.innerHTML = "";
+    peerCache.forEach(p => {
+      const li = document.createElement("li");
+      li.className = "peer-item";
+      li.innerHTML = '<span>' + escapeHtml(p.username) + ' (' + p.ip + ':' + p.port + ')</span>'
+                   + (p.username !== currentUser ? '<button onclick="dmPeer(\'' + escapeHtml(p.username) + '\')">DM</button>' : '');
+      ul.appendChild(li);
+    });
+  }
+
+  // ===================== CHANNEL & DM MANAGEMENT =====================
   async function refreshChannels() {
     try {
       let res;
@@ -201,14 +736,27 @@
         });
       }
       const data = await res.json();
-      const ul = document.getElementById("channelList");
-      ul.innerHTML = "";
+      
+      const channelUl = document.getElementById("channelList");
+      const dmUl = document.getElementById("dmList");
+      channelUl.innerHTML = "";
+      dmUl.innerHTML = "";
+
       for (const [name, info] of Object.entries(data.channels || {})) {
         const li = document.createElement("li");
-        li.textContent = "#" + name + " (" + info.message_count + ")";
         li.className = (name === currentChannel) ? "active" : "";
-        li.onclick = () => switchChannel(name);
-        ul.appendChild(li);
+
+        if (name.startsWith("dm:")) {
+          // It's a Direct Message channel: display the other participant's username
+          const otherUser = name.substring(3).split(":").find(p => p !== currentUser);
+          li.innerHTML = `<span>@ ${escapeHtml(otherUser)}</span> <span class="notif-badge" style="background:var(--accent-secondary); padding: 1px 4px; font-size:9px;">DM</span>`;
+          li.onclick = () => switchChannel(name);
+          dmUl.appendChild(li);
+        } else {
+          li.textContent = "# " + name + " (" + info.message_count + ")";
+          li.onclick = () => switchChannel(name);
+          channelUl.appendChild(li);
+        }
       }
     } catch(e) { console.error("refreshChannels:", e); }
   }
@@ -230,12 +778,19 @@
 
   function switchChannel(name) {
     currentChannel = name;
-    document.getElementById("currentChannelLabel").textContent = name;
+    if (name.startsWith("dm:")) {
+      const otherUser = name.substring(3).split(":").find(p => p !== currentUser);
+      document.getElementById("currentChannelLabel").textContent = "@" + otherUser;
+    } else {
+      document.getElementById("currentChannelLabel").textContent = name ? "#" + name : "None";
+    }
+
     lastMsgTime = 0;
     document.getElementById("messageArea").innerHTML = "";
     loadMessages();
     refreshChannels();
-    // Restart long poll for new channel
+    
+    // Restart long poll loops for the active channel context
     pollActive = false;
     pollLocalActive = false;
     startLongPoll();
@@ -244,6 +799,22 @@
 
   // ===================== MESSAGES =====================
   async function loadMessages() {
+    const area = document.getElementById("messageArea");
+    if (!currentChannel) {
+      area.innerHTML = `
+        <div class="no-channel-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75a.625.625 0 11-1.25 0 .625.625 0 011.25 0zm4.5 0a.625.625 0 11-1.25 0 .625.625 0 011.25 0zm4.5 0a.625.625 0 11-1.25 0 .625.625 0 011.25 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12h.008v.008H8.625V12zm.008 2.25H8.625v.008h.008v-.008zm2.25-2.25h.008v.008h-.008V12zm.008 2.25h-.008v.008h.008v-.008zm2.25-2.25h.008v.008h-.008V12zm.008 2.25h-.008v.008h.008v-.008zm2.25-2.25h.008v.008h-.008V12zm.008 2.25h-.008v.008h.008v-.008z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625-.372 9.337 9.337 0 004.121-3.831 9.398 9.398 0 00.954-4.885c-.052-1.921-.764-3.72-2.029-5.129A9.375 9.375 0 0015 2.25a9.38 9.38 0 00-6.75 2.761 9.356 9.356 0 00-2.029 5.129 9.398 9.398 0 00.954 4.885 9.337 9.337 0 004.121 3.831c.843.32 1.737.493 2.625.372v3.195l3-3.195z" />
+          </svg>
+          <h4>No conversation active</h4>
+          <p>Please select an online peer or join a channel to start communicating.</p>
+        </div>
+      `;
+      return;
+    }
+
     try {
       let res;
       try {
@@ -263,7 +834,6 @@
         });
       }
       const data = await res.json();
-      const area = document.getElementById("messageArea");
       area.innerHTML = "";
       renderedMsgIds.clear();
       (data.messages || []).forEach(m => appendMessage(m));
@@ -271,6 +841,11 @@
   }
 
   function appendMessage(m) {
+    if (m.type === "broadcast" || m.channel === "broadcast") {
+      // Broadcast messages should only show up in the notifications list and toasts,
+      // not as standard chat bubbles inside the conversation history.
+      return;
+    }
     if (m.msg_id) {
       if (renderedMsgIds.has(m.msg_id)) {
         return;
@@ -279,6 +854,11 @@
     }
 
     const area = document.getElementById("messageArea");
+    
+    // Clean up loading state if placeholder exists
+    const placeholder = area.querySelector(".no-channel-placeholder");
+    if (placeholder) placeholder.remove();
+
     const div = document.createElement("div");
     div.className = "msg" + (m.from === currentUser ? " self" : "");
     const t = m.time ? new Date(m.time * 1000).toLocaleTimeString() : "";
@@ -290,37 +870,38 @@
     if (m.time) lastMsgTime = Math.max(lastMsgTime, m.time);
   }
 
-  // ===================== SEND MESSAGE (True P2P) =====================
+  // ===================== SEND MESSAGE (True P2P + Offline Continuity) =====================
 
-  /** Simple hash for message deduplication (matches server-side logic). */
   function generateMsgId(from, text, ts) {
-    // Simple string hash — not cryptographic, just for dedup
     const raw = from + ":" + text + ":" + ts;
     let hash = 0;
     for (let i = 0; i < raw.length; i++) {
       hash = ((hash << 5) - hash) + raw.charCodeAt(i);
-      hash |= 0; // Convert to 32-bit int
+      hash |= 0;
     }
     return Math.abs(hash).toString(16).padStart(8, "0");
   }
 
-  /** Check if a peer is the same server we're currently connected to. */
   function isSameServer(peerIp, peerPort) {
     const serverHost = window.location.hostname || "127.0.0.1";
     const serverPort = window.location.port || "2026";
-    // Normalize: treat localhost and 127.0.0.1 as equivalent
     const normPeer = (peerIp === "localhost" ? "127.0.0.1" : peerIp);
     const normServer = (serverHost === "localhost" ? "127.0.0.1" : serverHost);
     return normPeer === normServer && String(peerPort) === String(serverPort);
   }
 
   async function sendMessage() {
+    if (!currentChannel) {
+      alert("Please select a channel or DM first!");
+      return;
+    }
     const text = document.getElementById("msgInput").value.trim();
     if (!text) return;
     document.getElementById("msgInput").value = "";
 
     const ts = Date.now() / 1000;
     const msgId = generateMsgId(currentUser, text, ts);
+    const isDm = currentChannel.startsWith("dm:");
 
     const msgObj = {
       msg_id: msgId,
@@ -329,28 +910,65 @@
       channel: currentChannel,
       time: ts
     };
+    if (isDm) {
+      msgObj.type = "direct";
+      const otherUser = currentChannel.substring(3).split(":").find(p => p !== currentUser);
+      msgObj.to = otherUser;
+    }
 
-    // 1. Store history on tracker/server (server does NOT relay)
+    // 1. Persist/Notify central server (Tracker)
+    let trackerSuccess = false;
     try {
-      await fetch("/broadcast-peer", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          from: currentUser,
-          channel: currentChannel,
-          message: text,
-          msg_id: msgId,
-          time: ts
-        })
-      });
-    } catch(e) { console.error("store history:", e); }
+      if (isDm) {
+        const res = await fetch("/send-peer", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            from: currentUser,
+            to: msgObj.to,
+            message: text,
+            msg_id: msgId,
+            time: ts
+          })
+        });
+        if (res.ok) trackerSuccess = true;
+      } else {
+        const res = await fetch("/broadcast-peer", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            from: currentUser,
+            channel: currentChannel,
+            message: text,
+            msg_id: msgId,
+            time: ts
+          })
+        });
+        if (res.ok) trackerSuccess = true;
+      }
+    } catch(e) {
+      console.warn("Tracker server is offline. Using local backup storage fallback:", e);
+    }
 
-    // 2. Send directly to each online peer (true P2P)
-    //    Skip peers whose ip:port matches our own server to avoid
-    //    double-storage when testing on a single machine.
-    for (const peer of peerCache) {
-      if (peer.username !== currentUser && !isSameServer(peer.ip, peer.port)) {
-        postToPeer(peer.ip, peer.port, "/peer-receive", msgObj);
+    // ALWAYS save our own outgoing messages locally so our own local peer has the complete conversation history!
+    try {
+      await postToPeer(myIp, myPort, "/peer-receive", msgObj);
+    } catch (e) {
+      console.error("Local backup storage sync failed:", e);
+    }
+
+    // 2. Direct P2P send to peers (real-time chat continuity!)
+    if (isDm) {
+      const peer = peerCache.find(p => p.username === msgObj.to);
+      if (peer && !isSameServer(peer.ip, peer.port)) {
+        await postToPeer(peer.ip, peer.port, "/peer-receive", msgObj);
+      }
+    } else {
+      // Broadcast to all peers in the channel
+      for (const peer of peerCache) {
+        if (peer.username !== currentUser && !isSameServer(peer.ip, peer.port)) {
+          await postToPeer(peer.ip, peer.port, "/peer-receive", msgObj);
+        }
       }
     }
 
@@ -359,58 +977,95 @@
   }
 
   async function broadcastMessage() {
-    // Same as sendMessage, broadcasts to all peers in channel
-    await sendMessage();
-  }
-
-  // ===================== DIRECT MESSAGE (True P2P) =====================
-  async function dmPeer(targetUser) {
-    const text = prompt("Direct message to " + targetUser + ":");
+    const text = document.getElementById("msgInput").value.trim();
     if (!text) return;
-
-    const peer = peerCache.find(p => p.username === targetUser);
-    if (!peer) { alert("Peer not found in cache"); return; }
+    document.getElementById("msgInput").value = "";
 
     const ts = Date.now() / 1000;
     const msgId = generateMsgId(currentUser, text, ts);
-
     const msgObj = {
       msg_id: msgId,
-      type: "direct",
       from: currentUser,
-      to: targetUser,
       text: text,
-      channel: "dm:" + [currentUser, targetUser].sort().join(":"),
-      time: ts
+      channel: currentChannel || "general",
+      time: ts,
+      type: "broadcast"
     };
 
-    // 1. Store on server for history + notifications
+    // 1. Notify central server (Tracker) via /broadcast-peer
+    let trackerSuccess = false;
     try {
-      await fetch("/send-peer", {
+      const res = await fetch("/broadcast-peer", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
           from: currentUser,
-          to: targetUser,
+          channel: currentChannel || "general",
           message: text,
           msg_id: msgId,
-          time: ts
+          time: ts,
+          type: "broadcast"
         })
       });
-    } catch(e) { console.error("store DM:", e); }
-
-    // 2. Send directly to target peer (true P2P)
-    //    Skip if peer is on the same server (single-machine testing)
-    if (!isSameServer(peer.ip, peer.port)) {
-      await postToPeer(peer.ip, peer.port, "/peer-receive", msgObj);
+      if (res.ok) trackerSuccess = true;
+    } catch(e) {
+      console.warn("Tracker server is offline. Direct P2P broadcast fallback active.", e);
     }
 
-    alert("DM sent to " + targetUser);
+    // 2. Direct P2P send to all known peers (real-time notification delivery!)
+    for (const peer of peerCache) {
+      if (peer.username !== currentUser && !isSameServer(peer.ip, peer.port)) {
+        try {
+          await postToPeer(peer.ip, peer.port, "/peer-receive", msgObj);
+        } catch (e) {
+          console.error("Direct P2P broadcast to peer failed:", e);
+        }
+      }
+    }
+
+    // 3. ALWAYS save to our own local peer backend for offline history persistence!
+    try {
+      await postToPeer(myIp, myPort, "/peer-receive", msgObj);
+    } catch (e) {
+      console.error("Local storage sync failed:", e);
+    }
+
+    // 4. Add it to our own notifications list and show confirmation toast (without showing in conversation area!)
+    const ul = document.getElementById("notifList");
+    const li = document.createElement("li");
+    li.textContent = "[Broadcast] You in #" + (currentChannel || "general") + ": " + text;
+    ul.prepend(li);
+    const badge = document.getElementById("notifCount");
+    badge.style.display = "inline";
+    badge.textContent = parseInt(badge.textContent || "0") + 1;
+
+    showToast("Broadcast Sent", "You broadcasted: " + text, "broadcast");
+  }
+
+  // ===================== DIRECT MESSAGING ENTRY =====================
+  async function dmPeer(targetUser) {
+    // Generate deterministic sorted DM channel
+    const dmChan = "dm:" + [currentUser, targetUser].sort().join(":");
+    
+    // Check if DM is already registered locally or on server
+    try {
+      await fetch("/add-list", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({username: currentUser, channel: dmChan})
+      });
+    } catch(e) {
+      console.warn("Offline: DM channel initialized locally.");
+    }
+    
+    // Switch view to DM channel directly
+    switchChannel(dmChan);
   }
 
   // ===================== LONG POLLING (coroutine-based) =====================
   async function startLongPoll() {
     if (pollActive) return;
+    if (!currentChannel) return;
     pollActive = true;
     const ch = currentChannel;
 
@@ -423,7 +1078,6 @@
         });
         const data = await res.json();
         if (data.timeout) {
-          // No message within timeout, just re-poll
           continue;
         }
         if (data.message) {
@@ -438,6 +1092,7 @@
 
   async function startLongPollLocal() {
     if (pollLocalActive) return;
+    if (!currentChannel) return;
     pollLocalActive = true;
     const ch = currentChannel;
 
@@ -467,6 +1122,23 @@
   }
 
   // ===================== NOTIFICATIONS =====================
+  function showToast(title, message, type = "info") {
+    const container = document.getElementById("toastContainer");
+    if (!container) return;
+    const card = document.createElement("div");
+    card.className = "toast-card " + type;
+    card.innerHTML = '<div class="toast-title">' + escapeHtml(title) + '</div>'
+                   + '<div class="toast-body">' + escapeHtml(message) + '</div>';
+    container.appendChild(card);
+    // Trigger animation
+    setTimeout(() => card.classList.add("show"), 50);
+    // Auto remove after 5 seconds
+    setTimeout(() => {
+      card.classList.remove("show");
+      setTimeout(() => card.remove(), 300);
+    }, 5000);
+  }
+
   async function checkNotifications() {
     if (!currentUser) return;
     try {
@@ -493,14 +1165,38 @@
       const ul = document.getElementById("notifList");
       if (notifs.length > 0) {
         badge.style.display = "inline";
-        badge.textContent = notifs.length;
+        badge.textContent = parseInt(badge.textContent || "0") + notifs.length;
         notifs.forEach(n => {
           const li = document.createElement("li");
-          if (n.type === "join") li.textContent = n.username + " joined #" + n.channel;
-          else if (n.type === "message") li.textContent = n.from + ": " + (n.preview || "");
-          else if (n.type === "peer-connect") li.textContent = n.from + " connected";
-          else li.textContent = JSON.stringify(n);
+          let title = "Notification";
+          let message = "";
+          let type = "info";
+
+          if (n.type === "join") {
+            title = "User Joined";
+            message = n.username + " joined #" + n.channel;
+            type = "join";
+          } else if (n.type === "message") {
+            title = "Direct Message";
+            message = n.from + ": " + (n.preview || "");
+            type = "info";
+          } else if (n.type === "peer-connect") {
+            title = "Peer Connected";
+            message = n.from + " connected";
+            type = "peer-connect";
+          } else if (n.type === "broadcast") {
+            title = "Broadcast Message";
+            message = "[" + n.channel + "] " + n.from + ": " + (n.preview || "");
+            type = "broadcast";
+          } else {
+            message = JSON.stringify(n);
+          }
+
+          li.textContent = message;
           ul.prepend(li);
+
+          // Trigger the beautiful Toast pop-up alert!
+          showToast(title, message, type);
         });
         // Keep max 20
         while (ul.children.length > 20) ul.removeChild(ul.lastChild);
