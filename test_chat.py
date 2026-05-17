@@ -161,16 +161,21 @@ data = json.loads(b)
 assert_check("Has peers", data.get("count", 0) >= 1)
 print()
 
-# ============ TEST 6: Join channel ============
+# ============ TEST 6: Join channels ============
 print("=" * 60)
-print("TEST 6: POST /add-list (join channel)")
+print("TEST 6: POST /add-list (join channels)")
 print("=" * 60)
 h, b = send_request("POST", "/add-list",
     {"username": "user1", "channel": "dev-team"},
     cookie=session_cookie)
 print("Response:", b)
 data = json.loads(b)
-assert_check("Joined channel", data.get("status") == "joined")
+assert_check("Joined dev-team", data.get("status") == "joined")
+
+h, b = send_request("POST", "/add-list",
+    {"username": "user1", "channel": "general"},
+    cookie=session_cookie)
+assert_check("Joined general", json.loads(b).get("status") == "joined")
 print()
 
 # ============ TEST 7: List channels (only user's channels) ============

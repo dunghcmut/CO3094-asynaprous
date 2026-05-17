@@ -1,0 +1,26 @@
+Chạy 3 terminals:
+
+python3 start_sampleapp.py --server-port 9000 (tracker)
+
+python3 start_sampleapp.py --server-port 2026 (peer1)
+
+python3 start_sampleapp.py --server-port 2027 (peer2)
+
+Mở tình duyệt truy cập vào:
+http://127.0.0.1:9000/chat.html
+
+Sau đó đăng nhập xác thực thông tin:
+username: user1
+password: password1
+
+và
+username: user2
+password: password2
+
+Sau đó nhập thông tin để join chat:
+
+user1/127.0.0.1/2026
+user2/127.0.0.1/2027
+
+Thử hết các tính năng.
+Cuối cùng, tắt server tracker để kiểm tra tính năng chat P2P.
