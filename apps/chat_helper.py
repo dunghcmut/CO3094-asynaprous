@@ -34,9 +34,10 @@ PEER_TOKEN = os.getenv("ASYNAPROUS_PEER_TOKEN", DEFAULT_PEER_TOKEN)
 # Tracker: registered peers {username: {"ip", "port", "online", "joined_at"}}
 peer_registry = {}
 
-# Channels: {channel_name: {"members": set(), "messages": [msg_obj]}}
+# Channels:
+# {channel_name: {"owner": username, "members": set(), "invites": set(), "messages": [msg_obj]}}
 channels = {
-    "general": {"members": set(), "messages": []}
+    "general": {"owner": "", "members": set(), "invites": set(), "messages": []}
 }
 
 # Long-polling subscribers per channel: {channel_name: [asyncio.Future]}
@@ -116,6 +117,30 @@ def register_msg_id(msg_id):
         for mid in to_remove:
             _seen_msg_ids.discard(mid)
     _seen_msg_ids.add(msg_id)
+
+
+def ensure_channel_shape(channel_name):
+    """Keep older in-memory channel records compatible with the invite model."""
+    info = channels[channel_name]
+    if "members" not in info:
+        info["members"] = set()
+    if "messages" not in info:
+        info["messages"] = []
+    if "owner" not in info:
+        info["owner"] = ""
+    if "invites" not in info:
+        info["invites"] = set()
+    return info
+
+
+def create_channel(channel_name, owner):
+    channels[channel_name] = {
+        "owner": owner,
+        "members": set(),
+        "invites": set(),
+        "messages": []
+    }
+    return channels[channel_name]
 
 
 # ================================================================
@@ -272,18 +297,27 @@ def register_chat_routes(app):
                 return json.dumps({"error": "Missing username"}).encode("utf-8")
 
             if channel_name not in channels:
-                channels[channel_name] = {"members": set(), "messages": []}
+                channel = create_channel(channel_name, username)
+            else:
+                channel = ensure_channel_shape(channel_name)
+                if not channel["owner"]:
+                    channel["owner"] = username
+                elif username not in channel["members"] and username not in channel["invites"]:
+                    return json.dumps({
+                        "error": "Forbidden: You need an invite from the channel owner to join"
+                    }).encode("utf-8")
 
-            channels[channel_name]["members"].add(username)
+            channel["invites"].discard(username)
+            channel["members"].add(username)
 
-            # Notify existing channel members about the new join
+            # Notify existing channel members about the accepted join
             notify_msg = {
                 "type": "join",
                 "channel": channel_name,
                 "username": username,
                 "time": time.time()
             }
-            for member in channels[channel_name]["members"]:
+            for member in channel["members"]:
                 if member != username:
                     if member not in notifications:
                         notifications[member] = []
@@ -292,9 +326,64 @@ def register_chat_routes(app):
             result = {
                 "status": "joined",
                 "channel": channel_name,
-                "members": list(channels[channel_name]["members"])
+                "owner": channel["owner"],
+                "members": list(channel["members"])
             }
             return json.dumps(result).encode("utf-8")
+        except json.JSONDecodeError:
+            return json.dumps({"error": "Invalid JSON"}).encode("utf-8")
+
+    @app.route('/channel-invite', methods=['POST'])
+    async def channel_invite(headers, body):
+        """
+        Invite a user to a channel.
+
+        Only the channel owner can invite. The invited user can then accept by
+        calling /add-list with their own username and the channel name.
+
+        Expected body: {"username": "...", "channel": "...", "invitee": "..."}
+        """
+        print("[ChatHelper] /channel-invite received: {}".format(body))
+        try:
+            data = json.loads(body)
+
+            violation = enforce_identity(headers, data, field="username")
+            if violation:
+                return violation
+
+            owner = data.get("username", "")
+            channel_name = data.get("channel", "")
+            invitee = data.get("invitee", "") or data.get("to", "")
+
+            if not owner or not channel_name or not invitee:
+                return json.dumps({"error": "Missing username, channel, or invitee"}).encode("utf-8")
+            if channel_name.startswith("dm:"):
+                return json.dumps({"error": "Forbidden: Cannot invite users to a DM channel"}).encode("utf-8")
+            if channel_name not in channels:
+                return json.dumps({"error": "Channel not found"}).encode("utf-8")
+
+            channel = ensure_channel_shape(channel_name)
+            if channel["owner"] != owner:
+                return json.dumps({"error": "Forbidden: Only the channel owner can invite users"}).encode("utf-8")
+            if invitee in channel["members"]:
+                return json.dumps({"error": "{} is already a member".format(invitee)}).encode("utf-8")
+
+            channel["invites"].add(invitee)
+            if invitee not in notifications:
+                notifications[invitee] = []
+            notifications[invitee].append({
+                "type": "channel-invite",
+                "from": owner,
+                "channel": channel_name,
+                "time": time.time()
+            })
+
+            return json.dumps({
+                "status": "invited",
+                "channel": channel_name,
+                "invitee": invitee,
+                "invites": list(channel["invites"])
+            }).encode("utf-8")
         except json.JSONDecodeError:
             return json.dumps({"error": "Invalid JSON"}).encode("utf-8")
 
@@ -386,6 +475,13 @@ def register_chat_routes(app):
 
             if not from_user or not message:
                 return json.dumps({"error": "Missing from or message"}).encode("utf-8")
+            if channel_name not in channels:
+                return json.dumps({"error": "Channel not found"}).encode("utf-8")
+
+            channel = ensure_channel_shape(channel_name)
+            auth_user = headers.get("x-auth-user", "")
+            if auth_user != "__peer__" and from_user not in channel["members"]:
+                return json.dumps({"error": "Forbidden: You are not a member of this channel"}).encode("utf-8")
 
             # Reuse client-provided identity for dedup when available.
             ts = data.get("time", time.time())
@@ -404,8 +500,7 @@ def register_chat_routes(app):
             register_msg_id(msg_id)
 
             # Store message in channel history
-            if channel_name in channels:
-                channels[channel_name]["messages"].append(msg_obj)
+            channel["messages"].append(msg_obj)
 
             # Add notification for all registered users except the sender if it is explicitly a broadcast message
             if data.get("type") == "broadcast":
@@ -475,8 +570,9 @@ def register_chat_routes(app):
             # --- Auto-create DM channel (deterministic sorted naming) ---
             dm_channel = "dm:{}".format(":".join(sorted([from_user, to_user])))
             if dm_channel not in channels:
-                channels[dm_channel] = {"members": set(), "messages": []}
-            channels[dm_channel]["members"].update([from_user, to_user])
+                channels[dm_channel] = {"owner": from_user, "members": set(), "invites": set(), "messages": []}
+            dm_info = ensure_channel_shape(dm_channel)
+            dm_info["members"].update([from_user, to_user])
 
             ts = data.get("time", time.time())
             msg_id = data.get("msg_id", "") or generate_msg_id(from_user, message, ts)
@@ -494,7 +590,7 @@ def register_chat_routes(app):
             register_msg_id(msg_id)
 
             # Store in DM channel history
-            channels[dm_channel]["messages"].append(msg_obj)
+            dm_info["messages"].append(msg_obj)
 
             # Add notification for the recipient
             if to_user not in notifications:
@@ -569,12 +665,17 @@ def register_chat_routes(app):
             to_user = data.get("to", "")
 
             # Auto-create channel if needed (e.g. DM channel from peer)
+            created_channel = False
             if channel_name not in channels:
-                channels[channel_name] = {"members": set(), "messages": []}
-                if from_user:
-                    channels[channel_name]["members"].add(from_user)
-                if to_user:
-                    channels[channel_name]["members"].add(to_user)
+                channels[channel_name] = {"owner": from_user, "members": set(), "invites": set(), "messages": []}
+                created_channel = True
+            channel = ensure_channel_shape(channel_name)
+            if created_channel and channel["owner"] == "":
+                channel["owner"] = from_user
+            if from_user:
+                channel["members"].add(from_user)
+            if to_user:
+                channel["members"].add(to_user)
 
             msg_id = data.get("msg_id", "")
 
@@ -597,7 +698,7 @@ def register_chat_routes(app):
                 register_msg_id(msg_id)
 
             # Store message
-            channels[channel_name]["messages"].append(msg_obj)
+            channel["messages"].append(msg_obj)
 
             # Wake up long-polling subscribers
             subs = channel_subscribers.get(channel_name, [])
@@ -648,9 +749,12 @@ def register_chat_routes(app):
         auth_user = headers.get("x-auth-user", "")
         result = {}
         for name, info in channels.items():
+            info = ensure_channel_shape(name)
             if auth_user == "__peer__" or auth_user in info["members"]:
                 result[name] = {
+                    "owner": info["owner"],
                     "members": list(info["members"]),
+                    "invites": list(info["invites"]),
                     "message_count": len(info["messages"])
                 }
         return json.dumps({"channels": result}).encode("utf-8")
@@ -670,6 +774,7 @@ def register_chat_routes(app):
 
             if channel_name not in channels:
                 return json.dumps({"error": "Channel not found"}).encode("utf-8")
+            channel = ensure_channel_shape(channel_name)
 
             auth_user = headers.get("x-auth-user", "")
             if auth_user != "__peer__":
@@ -679,10 +784,10 @@ def register_chat_routes(app):
                         participants = parts[1:]
                         if auth_user not in participants:
                             return json.dumps({"error": "Forbidden: You are not a participant in this DM"}).encode("utf-8")
-                elif auth_user not in channels[channel_name]["members"]:
+                elif auth_user not in channel["members"]:
                     return json.dumps({"error": "Forbidden: You are not a member of this channel"}).encode("utf-8")
 
-            msgs = channels[channel_name]["messages"]
+            msgs = channel["messages"]
             if since:
                 msgs = [m for m in msgs if m.get("time", 0) > since]
 
@@ -706,6 +811,7 @@ def register_chat_routes(app):
 
             if channel_name not in channels:
                 return json.dumps({"error": "Channel not found"}).encode("utf-8")
+            channel = ensure_channel_shape(channel_name)
 
             auth_user = headers.get("x-auth-user", "")
             if auth_user != "__peer__":
@@ -715,7 +821,7 @@ def register_chat_routes(app):
                         participants = parts[1:]
                         if auth_user not in participants:
                             return json.dumps({"error": "Forbidden: You are not a participant in this DM"}).encode("utf-8")
-                elif auth_user not in channels[channel_name]["members"]:
+                elif auth_user not in channel["members"]:
                     return json.dumps({"error": "Forbidden: You are not a member of this channel"}).encode("utf-8")
 
             print("[ChatHelper] Client subscribing to channel: {}".format(channel_name))

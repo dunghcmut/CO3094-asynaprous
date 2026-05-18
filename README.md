@@ -5,6 +5,80 @@ following RFC 2617, RFC 7235, and RFC 6265.
 
 ---
 
+## Cách Chạy Nhanh
+
+### 1. Chạy webapp/chat server
+
+```bash
+python3 start_sampleapp.py --server-ip 127.0.0.1 --server-port 2026
+```
+
+Mở giao diện chat:
+
+```text
+http://127.0.0.1:2026/chat.html
+```
+
+Tài khoản demo:
+
+```text
+user1 / password1
+user2 / password2
+admin / admin123
+```
+
+### 2. Test authentication + hybrid chat
+
+Ở terminal khác:
+
+```bash
+python3 test_chat.py
+```
+
+Kỳ vọng: tất cả test in `[PASS]`, gồm Basic Auth, cookie session, peer-token, đăng ký peer, channel, DM, notification và chặn giả mạo identity.
+
+### 3. Test thủ công bằng curl
+
+```bash
+curl -i -X POST http://127.0.0.1:2026/submit-info
+curl -i -X POST http://127.0.0.1:2026/submit-info \
+  -u user1:password1 -c cookies.jar
+curl -i -X POST http://127.0.0.1:2026/submit-info \
+  -b cookies.jar \
+  -H "Content-Type: application/json" \
+  -d '{"username":"user1","ip":"127.0.0.1","port":2026}'
+```
+
+### 4. Chạy proxy + backend tĩnh nếu cần demo phần reverse proxy
+
+Sửa `config/proxy.conf` để trỏ về IP/port local, ví dụ:
+
+```conf
+host "127.0.0.1:8080" {
+    proxy_pass http://127.0.0.1:9000;
+}
+```
+
+Chạy backend:
+
+```bash
+python3 start_backend.py --server-ip 127.0.0.1 --server-port 9000
+```
+
+Chạy proxy ở terminal khác:
+
+```bash
+python3 start_proxy.py --server-ip 127.0.0.1 --server-port 8080
+```
+
+Kiểm tra:
+
+```bash
+curl -i http://127.0.0.1:8080/
+```
+
+---
+
 ## Authentication Mechanisms
 
 ### 1. HTTP Basic Authentication (RFC 2617 / RFC 7235)

@@ -92,6 +92,12 @@ def handle_client_callback(server, ip, port,conn, addr, routes):
     daemon.handle_client(conn, addr, routes)
 
 
+def accept_callback(server, mask, ip, port, routes):
+    conn, addr = server.accept()
+    conn.setblocking(True)
+    handle_client_callback(server, ip, port, conn, addr, routes)
+
+
 # Coroutine async/await for handling new client
 async def handle_client_coroutine(reader, writer, routes):
     """
@@ -166,37 +172,21 @@ def run_backend(ip, port, routes):
                print("   + ('{}', '{}'): {}{}".format(key[0], key[1], isCoFunc, str(value)))
 
         if mode_async == "callback":
-            sel.register(server, selectors.EVENT_READ, (handle_client_callback, ip, port, routes))
+            server.setblocking(False)
+            sel.register(server, selectors.EVENT_READ, (accept_callback, ip, port, routes))
 
         while True:
-            # Accept connection
-            conn, addr = server.accept()
-
-            #
-            #  TODO: implement the step of the client incomping connection
-            #        using non-blocking communication
-            #          + multi-thread
-            #          + callback
-            #          + coroutine
-            #        provided handle_client routine
-            #
-
-
-            # @bksysnet: We provide various mechanisms to handle client connection
-            #            student can merge and provide dynamic selection later
-            #            this provider simplify by using mode selection variable
-            #            change global variable mode_async to select the mechanism
+            # @bksysnet: Various mechanisms are selected by mode_async.
             if mode_async == "callback":
                # Callback implementation - Event driven architecture
-               server.setblocking(False)
-
                events = sel.select(timeout=None)
                for key, mask in events:
                    callback, ip, port, routes = key.data
-                   callback(key.fileobj, ip, port, conn, addr, routes)
+                   callback(key.fileobj, mask, ip, port, routes)
 
             else:
                # Baseline multi-thread implementation
+               conn, addr = server.accept()
                client_thread = threading.Thread(target=handle_client, args=(ip, port, conn, addr, routes))
                client_thread.start()
 

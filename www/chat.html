@@ -526,8 +526,12 @@
       <h3>CHANNELS</h3>
       <ul id="channelList"></ul>
       <div class="join-channel-box">
-        <input type="text" id="newChannel" placeholder="Join Channel...">
-        <button onclick="joinChannel()">Join</button>
+        <input type="text" id="newChannel" placeholder="Create / Accept...">
+        <button onclick="joinChannel()">Go</button>
+      </div>
+      <div class="join-channel-box">
+        <input type="text" id="inviteUser" placeholder="Invite User...">
+        <button onclick="inviteToChannel()">Invite</button>
       </div>
     </div>
     
@@ -586,6 +590,7 @@
   // ===================== STATE =====================
   let currentUser = "";
   let currentChannel = ""; // Empty initially per requirements (no auto-joining)
+  let channelCache = {};
   let myIp = "";
   let myPort = "";
   let lastMsgTime = 0;
@@ -741,8 +746,9 @@
       const dmUl = document.getElementById("dmList");
       channelUl.innerHTML = "";
       dmUl.innerHTML = "";
+      channelCache = data.channels || {};
 
-      for (const [name, info] of Object.entries(data.channels || {})) {
+      for (const [name, info] of Object.entries(channelCache)) {
         const li = document.createElement("li");
         li.className = (name === currentChannel) ? "active" : "";
 
@@ -753,7 +759,8 @@
           li.onclick = () => switchChannel(name);
           dmUl.appendChild(li);
         } else {
-          li.textContent = "# " + name + " (" + info.message_count + ")";
+          const ownerMark = info.owner === currentUser ? " *" : "";
+          li.textContent = "# " + name + ownerMark + " (" + info.message_count + ")";
           li.onclick = () => switchChannel(name);
           channelUl.appendChild(li);
         }
@@ -765,15 +772,39 @@
     const ch = document.getElementById("newChannel").value.trim();
     if (!ch) return;
     try {
-      await fetch("/add-list", {
+      const res = await fetch("/add-list", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({username: currentUser, channel: ch})
       });
+      const data = await res.json();
+      if (data.error) {
+        alert(data.error);
+        return;
+      }
       document.getElementById("newChannel").value = "";
       switchChannel(ch);
       refreshChannels();
     } catch(e) { console.error("joinChannel:", e); }
+  }
+
+  async function inviteToChannel() {
+    const invitee = document.getElementById("inviteUser").value.trim();
+    if (!invitee || !currentChannel || currentChannel.startsWith("dm:")) return;
+    try {
+      const res = await fetch("/channel-invite", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({username: currentUser, channel: currentChannel, invitee})
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert(data.error);
+        return;
+      }
+      document.getElementById("inviteUser").value = "";
+      refreshNotifications();
+    } catch(e) { console.error("inviteToChannel:", e); }
   }
 
   function switchChannel(name) {
@@ -1188,11 +1219,21 @@
             title = "Broadcast Message";
             message = "[" + n.channel + "] " + n.from + ": " + (n.preview || "");
             type = "broadcast";
+          } else if (n.type === "channel-invite") {
+            title = "Channel Invite";
+            message = n.from + " invited you to #" + n.channel;
+            type = "join";
           } else {
             message = JSON.stringify(n);
           }
 
           li.textContent = message;
+          if (n.type === "channel-invite") {
+            li.onclick = () => {
+              document.getElementById("newChannel").value = n.channel;
+              joinChannel();
+            };
+          }
           ul.prepend(li);
 
           // Trigger the beautiful Toast pop-up alert!

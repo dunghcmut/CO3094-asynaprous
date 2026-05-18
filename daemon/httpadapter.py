@@ -26,6 +26,7 @@ from .dictionary import CaseInsensitiveDict
 
 import asyncio
 import inspect
+import json
 
 from .auth import auth_middleware, AUTH_ENABLED
 
@@ -85,6 +86,67 @@ class HttpAdapter:
         #: Response
         self.response = Response()
 
+    @staticmethod
+    def _content_length_from_headers(header_text):
+        for line in header_text.split("\r\n"):
+            if line.lower().startswith("content-length:"):
+                try:
+                    return int(line.split(":", 1)[1].strip())
+                except ValueError:
+                    return 0
+        return 0
+
+    @classmethod
+    def _recv_http_message(cls, conn):
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+
+        header_bytes, sep, body = data.partition(b"\r\n\r\n")
+        if not sep:
+            return data.decode("utf-8", errors="replace")
+
+        header_text = header_bytes.decode("utf-8", errors="replace")
+        content_length = cls._content_length_from_headers(header_text)
+        while len(body) < content_length:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            body += chunk
+
+        return (header_bytes + b"\r\n\r\n" + body[:content_length]).decode(
+            "utf-8", errors="replace"
+        )
+
+    @classmethod
+    async def _read_http_message(cls, reader):
+        header_bytes = await reader.readuntil(b"\r\n\r\n")
+        header_text = header_bytes.decode("utf-8", errors="replace")
+        content_length = cls._content_length_from_headers(header_text)
+        body = await reader.readexactly(content_length) if content_length else b""
+        return (header_bytes + body).decode("utf-8", errors="replace")
+
+    @staticmethod
+    def _build_hook_response(content, cors_headers=""):
+        if isinstance(content, (dict, list)):
+            content = json.dumps(content)
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+        elif content is None:
+            content = b""
+
+        return (
+            "HTTP/1.1 200 OK\r\n"
+            + cors_headers
+            + "Content-Type: application/json\r\n"
+              "Content-Length: {}\r\n"
+              "Connection: close\r\n"
+              "\r\n"
+        ).format(len(content)).encode("utf-8") + content
+
     def handle_client(self, conn, addr, routes):
         """
         Handle an incoming client connection.
@@ -108,36 +170,37 @@ class HttpAdapter:
         resp = self.response
 
         # Handle the request
-        msg = conn.recv(1024).decode()
+        msg = self._recv_http_message(conn)
+        if not msg:
+            conn.close()
+            return
         req.prepare(msg, routes)
         print("[HttpAdapter] Invoke handle_client connection {}".format(addr))
 
+        if AUTH_ENABLED:
+            authenticated, auth_response, auth_user = asyncio.run(
+                auth_middleware(req.headers, msg)
+            )
+            if not authenticated:
+                conn.sendall(auth_response)
+                conn.close()
+                return
+            req.headers["x-auth-user"] = auth_user or ""
+
         # Handle request hook
         if req.hook:
-            #
-            # TODO: handle for App hook here
-            #
             import asyncio, inspect
             try:
                 if inspect.iscoroutinefunction(req.hook):
                     content = asyncio.run(req.hook(req.headers, req.body))
                 else:
                     content = req.hook(req.headers, req.body)
-                    
-                if isinstance(content, str):
-                    content = content.encode("utf-8")
-                elif content is None:
-                    content = b""
-
-                response = (
-                    "HTTP/1.1 200 OK\r\n"
-                    "Content-Type: application/json\r\n"
-                    "Content-Length: {}\r\n"
-                    "Connection: close\r\n"
-                    "\r\n"
-                ).format(len(content)).encode("utf-8") + content
+                response = self._build_hook_response(content)
             except Exception as e:
+                print("[HttpAdapter] handle_client hook error: {}".format(e))
                 response = b"HTTP/1.1 500 Internal Server Error\r\n\r\n"
+        else:
+            response = resp.build_response(req)
 
         #print("[HttpAdapter] Response content {}".format(response))
         conn.sendall(response)
@@ -163,14 +226,12 @@ class HttpAdapter:
         addr = writer.get_extra_info("peername")
         print("[HttpAdapter] Invoke handle_client_coroutine connection {}".format(addr))
 
-        # Handle the request asynchronously
-        msg = await reader.read(1024)
-        if not msg:
+        try:
+            msg_str = await self._read_http_message(reader)
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             writer.close()
             await writer.wait_closed()
             return
-
-        msg_str = msg.decode("utf-8")
         req.prepare(msg_str, routes=self.routes)
 
         # --- CORS headers (needed for cross-origin P2P fetch) ---
@@ -225,27 +286,11 @@ class HttpAdapter:
 
         # Handle request hook
         if req.hook:
-            #
-            # TODO: handle for App hook here
-            #
             if inspect.iscoroutinefunction(req.hook):
                 content = await req.hook(req.headers, req.body)
             else:
                 content = req.hook(req.headers, req.body)
-
-            if isinstance(content, str):
-                content = content.encode("utf-8")
-            elif content is None:
-                content = b""
-
-            response = (
-                "HTTP/1.1 200 OK\r\n"
-                + cors_headers
-                + "Content-Type: application/json\r\n"
-                  "Content-Length: {}\r\n"
-                  "Connection: close\r\n"
-                  "\r\n"
-            ).format(len(content)).encode("utf-8") + content
+            response = self._build_hook_response(content, cors_headers)
         else:
             # Build response
             #print("[HttpAdapter] Start **ASYNC** build_response with type {}".format(type(req)))

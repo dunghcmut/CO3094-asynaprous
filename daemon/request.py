@@ -75,6 +75,8 @@ class Request():
     def extract_request_line(self, request):
         try:
             lines = request.splitlines()
+            if not lines:
+                return None, None, None
             first_line = lines[0]
             method, path, version = first_line.split()
 
@@ -88,11 +90,11 @@ class Request():
     def prepare_headers(self, request):
         """Prepares the given HTTP headers."""
         lines = request.split('\r\n')
-        headers = {}
+        headers = CaseInsensitiveDict()
         for line in lines[1:]:
             if ': ' in line:
                 key, val = line.split(': ', 1)
-                headers[key.lower()] = val
+                headers[key] = val
         return headers
 
     def fetch_headers_body(self, request):
@@ -108,8 +110,10 @@ class Request():
         """Prepares the entire request with the given parameters."""
 
         # Prepare the request line from the request header
-        print("[Request] prepare request missg {}".format(request))
+        print("[Request] prepare request msg {}".format(request))
         self.method, self.path, self.version = self.extract_request_line(request)
+        if not self.method:
+            return
         print("[Request] {} path {} version {}".format(self.method, self.path, self.version))
         self.url = self.path
         self._raw_headers, self._raw_body = self.fetch_headers_body(request)
@@ -127,10 +131,6 @@ class Request():
             self.routes = routes
             print("[Request] Routing METHOD {} path {}".format(self.method, self.path))
             self.hook = routes.get((self.method, self.path))
-            if self.hook is None:
-                # Dynamic or exact mapping can be added here
-                # As a fallback, check if any route overlaps
-                pass
             print("[Request] Hook has request {}".format(request))
             #
             # self.hook manipulation goes here
@@ -140,26 +140,29 @@ class Request():
         self.cookies = {}
         cookies = self.headers.get('cookie', '')
         if cookies:
-            self.cookies = cookies
+            for pair in cookies.split(";"):
+                pair = pair.strip()
+                if "=" in pair:
+                    name, _, value = pair.partition("=")
+                    self.cookies[name.strip()] = value.strip()
 
         return
 
     def prepare_body(self, data, files, json=None):
-        self.prepare_content_length(self.body)
+        body = data or ""
+        if json is not None:
+            import json as jsonlib
+            body = jsonlib.dumps(json)
         self.body = body
-        #
-        # TODO prepare the request authentication
-        #
-	# self.auth = ...
+        self.prepare_content_length(body)
         return
 
 
     def prepare_content_length(self, body):
-        self.headers["Content-Length"] = "0"
-        #
-        # TODO prepare the request authentication
-        #
-	# self.auth = ...
+        if self.headers is None:
+            self.headers = CaseInsensitiveDict()
+        length = len(body.encode("utf-8")) if isinstance(body, str) else len(body or b"")
+        self.headers["Content-Length"] = str(length)
         return
 
 
@@ -186,4 +189,8 @@ class Request():
         return
 
     def prepare_cookies(self, cookies):
-            self.headers["Cookie"] = cookies
+        if self.headers is None:
+            self.headers = CaseInsensitiveDict()
+        if isinstance(cookies, dict):
+            cookies = "; ".join("{}={}".format(k, v) for k, v in cookies.items())
+        self.headers["Cookie"] = cookies

@@ -23,6 +23,7 @@ The current version supports MIME type detection, content loading and header for
 import datetime
 import os
 import mimetypes
+import email.utils
 from .dictionary import CaseInsensitiveDict
 
 BASE_DIR = ""
@@ -168,22 +169,14 @@ class Response():
             base_dir = BASE_DIR+"static/"
             self.headers['Content-Type']='image/{}'.format(sub_type)
         elif main_type == 'application':
-            base_dir = BASE_DIR+"apps/"
+            base_dir = BASE_DIR+"static/"
             self.headers['Content-Type']='application/{}'.format(sub_type)
-        #
-        #  TODO: process other mime_type
-        #        application/xml       
-        #        application/zip
-        #        ...
-        #        text/csv
-        #        text/xml
-        #        ...
-        #        video/mp4 
-        #        video/mpeg
-        #        ...
-        #
+        elif main_type in ('audio', 'video'):
+            base_dir = BASE_DIR+"static/"
+            self.headers['Content-Type']='{}/{}'.format(main_type, sub_type)
         else:
-            raise ValueError("Invalid MEME type: main_type={} sub_type={}".format(main_type,sub_type))
+            base_dir = BASE_DIR+"static/"
+            self.headers['Content-Type']='application/octet-stream'
 
         return base_dir
 
@@ -201,10 +194,6 @@ class Response():
         filepath = os.path.join(base_dir, path.lstrip('/'))
 
         print("[Response] Serving the object at location {}".format(filepath))
-            #
-            #  TODO: implement the step of fetch the object file
-            #        store in the return value of content
-            #
         try:
             with open(filepath, "rb") as f:
                content = f.read()
@@ -226,36 +215,14 @@ class Response():
         reqhdr = request.headers
         rsphdr = self.headers
 
-        #Build dynamic headers
+        # Build dynamic headers for the outgoing HTTP response.
         headers = {
-                "Accept": "{}".format(reqhdr.get("Accept", "application/json")),
-                "Accept-Language": "{}".format(reqhdr.get("Accept-Language", "en-US,en;q=0.9")),
-                "Authorization": "{}".format(reqhdr.get("Authorization", "Basic <credentials>")),
                 "Cache-Control": "no-cache",
                 "Content-Type": "{}".format(self.headers['Content-Type']),
                 "Content-Length": "{}".format(len(self._content)),
-        #       "Cookie": "{}".format(reqhdr.get("Cookie", "sessionid=xyz789")), #dummy cooki
-        #
-        # TODO prepare the request authentication
-        #
-        #       self.auth = ...
-                "Date": "{}".format(datetime.datetime.utcnow().strftime("%a, %d %b %Y %H:%M:%S GMT")),
-                "Max-Forward": "10",
+                "Date": "{}".format(email.utils.formatdate(usegmt=True)),
                 "Pragma": "no-cache",
-                "Proxy-Authorization": "Basic dXNlcjpwYXNz",  # example base64
-                "Warning": "199 Miscellaneous warning",
-                "User-Agent": "{}".format(reqhdr.get("User-Agent", "Chrome/123.0.0.0")),
             }
-
-        # Header text alignment
-            #
-            #  TODO: implement the header building to create formated
-            #        header from the provied headers
-            #
-            #
-            # TODO prepare the request authentication
-            #
-            # self.auth = ...
 
         fmt_header = "HTTP/1.1 200 OK\r\n"
         for k, v in headers.items():
@@ -296,6 +263,8 @@ class Response():
         print("[Response] Start build response with req {}".format(request))
 
         path = request.path
+        if path == "/favicon.ico":
+            path = "/images/favicon.ico"
 
         mime_type = self.get_mime_type(path)
         print("[Response] {} path {} mime_type {}".format(request.method, request.path, mime_type))
@@ -311,17 +280,19 @@ class Response():
             base_dir = self.prepare_content_type(mime_type = 'application/json')
             envelop_content = ""
 
-        #
-        # TODO: add support objects
-        #
         else:
-            return self.build_notfound()
+            try:
+                base_dir = self.prepare_content_type(mime_type=mime_type)
+            except ValueError:
+                return self.build_notfound()
 
         # Build content and header
         if envelop_content is not None and envelop_content != "":
             self._content = envelop_content.encode('utf-8')
         else:
             length, self._content = self.build_content(path, base_dir)
+            if length < 0:
+                return self.build_notfound()
 
         self._header = self.build_response_header(request)
 

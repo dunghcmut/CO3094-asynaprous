@@ -92,7 +92,11 @@ def resolve_routing_policy(hostname, routes):
     """
 
     print(hostname)
-    proxy_map, policy = routes.get(hostname,('127.0.0.1:9000','round-robin'))
+    if hostname not in routes:
+        print("[Proxy] No route mapped for hostname {}".format(hostname))
+        return "", 0
+
+    proxy_map, policy = routes.get(hostname)
     print(proxy_map)
     print(policy)
 
@@ -100,28 +104,23 @@ def resolve_routing_policy(hostname, routes):
     proxy_port = '9000'
     if isinstance(proxy_map, list):
         if len(proxy_map) == 0:
-            print("[Proxy] Emtpy resolved routing of hostname {}".format(hostname))
+            print("[Proxy] Empty resolved routing of hostname {}".format(hostname))
             print("Empty proxy_map result")
-            # TODO: implement the error handling for non mapped host
-            #       the policy is design by team, but it can be 
-            #       basic default host in your self-defined system
-            # Use a dummy host to raise an invalid connection
-            proxy_host = '127.0.0.1'
-            proxy_port = '9000'
+            return "", 0
         elif len(proxy_map) == 1:
-            proxy_host, proxy_port = proxy_map[0].split(":", 2)
+            proxy_host, proxy_port = proxy_map[0].split(":", 1)
         else:
             # Multiple backends — apply load-balancing policy
             if policy == 'round-robin':
                 idx = _rr_counters.get(hostname, 0) % len(proxy_map)
                 _rr_counters[hostname] = idx + 1
-                proxy_host, proxy_port = proxy_map[idx].split(":", 2)
+                proxy_host, proxy_port = proxy_map[idx].split(":", 1)
             else:
                 # Fallback: use first backend
-                proxy_host, proxy_port = proxy_map[0].split(":", 2)
+                proxy_host, proxy_port = proxy_map[0].split(":", 1)
     else:
-        print("[Proxy] resolve route of hostname {} is a singulair to".format(hostname))
-        proxy_host, proxy_port = proxy_map.split(":", 2)
+        print("[Proxy] resolve route of hostname {} is singular".format(hostname))
+        proxy_host, proxy_port = proxy_map.split(":", 1)
 
     return proxy_host, proxy_port
 
@@ -144,7 +143,8 @@ def handle_client(ip, port, conn, addr, routes):
     :params routes (dict): dictionary mapping hostnames and location.
     """
 
-    request = conn.recv(1024).decode()
+    request = conn.recv(65536).decode()
+    hostname = ""
 
     # Extract hostname
     for line in request.splitlines():
@@ -158,7 +158,7 @@ def handle_client(ip, port, conn, addr, routes):
     resolved_host, resolved_port = resolve_routing_policy(hostname, routes)
     try:
         resolved_port = int(resolved_port)
-    except ValueError:
+    except (TypeError, ValueError):
         print("Not a valid integer")
 
     if resolved_host:

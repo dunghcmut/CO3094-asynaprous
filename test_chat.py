@@ -74,35 +74,38 @@ def assert_check(name, condition, detail=""):
     else:
         print("  [FAIL] {} — {}".format(name, detail))
 
+def login_basic(username, password):
+    auth_token = base64.b64encode("{}:{}".format(username, password).encode("utf-8")).decode("ascii")
+    headers_raw = "POST /submit-info HTTP/1.1\r\n"
+    headers_raw += "Host: 127.0.0.1:2026\r\n"
+    headers_raw += "Authorization: Basic {}\r\n".format(auth_token)
+    headers_raw += "Content-Type: application/json\r\n"
+    headers_raw += "Content-Length: 0\r\n"
+    headers_raw += "Connection: close\r\n"
+    headers_raw += "\r\n"
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(5)
+    s.connect(SERVER)
+    s.sendall(headers_raw.encode("utf-8"))
+    resp = b""
+    while True:
+        try:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            resp += chunk
+        except socket.timeout:
+            break
+    s.close()
+    return resp.decode("utf-8", errors="replace")
+
 # ============ TEST 1: Login with Basic Auth ============
 print("=" * 60)
 print("TEST 1: Login with Basic Auth (get session cookie)")
 print("=" * 60)
 
-auth_token = base64.b64encode(b"user1:password1").decode("ascii")
-headers_raw = "POST /submit-info HTTP/1.1\r\n"
-headers_raw += "Host: 127.0.0.1:2026\r\n"
-headers_raw += "Authorization: Basic {}\r\n".format(auth_token)
-headers_raw += "Content-Type: application/json\r\n"
-headers_raw += "Content-Length: 0\r\n"
-headers_raw += "Connection: close\r\n"
-headers_raw += "\r\n"
-
-s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-s.settimeout(5)
-s.connect(SERVER)
-s.sendall(headers_raw.encode("utf-8"))
-resp = b""
-while True:
-    try:
-        chunk = s.recv(4096)
-        if not chunk:
-            break
-        resp += chunk
-    except socket.timeout:
-        break
-s.close()
-resp_str = resp.decode("utf-8")
+resp_str = login_basic("user1", "password1")
 print(resp_str[:200])
 session_cookie = extract_cookie(resp_str)
 print("Session cookie:", session_cookie)
@@ -176,6 +179,51 @@ h, b = send_request("POST", "/add-list",
     {"username": "user1", "channel": "general"},
     cookie=session_cookie)
 assert_check("Joined general", json.loads(b).get("status") == "joined")
+print()
+
+# ============ TEST 6B: Channel invite/accept permissions ============
+print("=" * 60)
+print("TEST 6B: Channel invite/accept permissions")
+print("=" * 60)
+invite_channel = "invite-test-{}".format(int(time.time() * 1000))
+h, b = send_request("POST", "/add-list",
+    {"username": "user1", "channel": invite_channel},
+    cookie=session_cookie)
+data = json.loads(b)
+assert_check("Owner created invite channel", data.get("status") == "joined" and data.get("owner") == "user1")
+
+resp_str_user2 = login_basic("user2", "password2")
+session_cookie_user2 = extract_cookie(resp_str_user2)
+assert_check("Got user2 session cookie", session_cookie_user2 is not None)
+
+h, b = send_request("POST", "/submit-info",
+    {"username": "user2", "ip": "127.0.0.1", "port": 2026},
+    cookie=session_cookie_user2)
+assert_check("User2 registered", json.loads(b).get("status") == "registered")
+
+h, b = send_request("POST", "/add-list",
+    {"username": "user2", "channel": invite_channel},
+    cookie=session_cookie_user2)
+data = json.loads(b)
+assert_check("User2 blocked before invite", "invite" in data.get("error", "").lower())
+
+h, b = send_request("POST", "/channel-invite",
+    {"username": "user2", "channel": invite_channel, "invitee": "bob"},
+    cookie=session_cookie_user2)
+data = json.loads(b)
+assert_check("Non-owner cannot invite", "Only the channel owner" in data.get("error", ""))
+
+h, b = send_request("POST", "/channel-invite",
+    {"username": "user1", "channel": invite_channel, "invitee": "user2"},
+    cookie=session_cookie)
+data = json.loads(b)
+assert_check("Owner invited user2", data.get("status") == "invited")
+
+h, b = send_request("POST", "/add-list",
+    {"username": "user2", "channel": invite_channel},
+    cookie=session_cookie_user2)
+data = json.loads(b)
+assert_check("Invited user2 accepted", data.get("status") == "joined" and "user2" in data.get("members", []))
 print()
 
 # ============ TEST 7: List channels (only user's channels) ============
